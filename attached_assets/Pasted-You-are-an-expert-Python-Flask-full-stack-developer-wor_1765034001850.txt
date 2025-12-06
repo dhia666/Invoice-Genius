@@ -1,0 +1,390 @@
+You are an expert Python/Flask full-stack developer working in Replit.
+
+I want you to create a COMPLETE small business web app for a bookstore called **“Norsud”**, similar in spirit to Odoo but MUCH simpler. The app must be:
+
+- Built with **Python + Flask + HTML/CSS/vanilla JS**.
+- **100% local / offline**: no external APIs, no internet dependencies, no CDNs (no Bootstrap CDN, no Google Fonts, etc.).
+- All texts and labels in **French**.
+- Data stored locally in **CSV files** in a `/data` folder. No cloud database.
+- Minimal, professional layout (clean, readable UI, not ugly, but simple).
+- No demo data. The app should read from CSVs that I will provide (old transactions and admin logins).
+- At the end I must be able to:
+  - Run the app locally with `python app.py`.
+  - Open it in my browser at `http://127.0.0.1:5000` and use it like a “local software”.
+  - Keep all data persisted in CSV files only.
+
+────────────────────────────────
+1. GLOBAL FUNCTIONAL SPECIFICATION
+────────────────────────────────
+
+This is an internal management app for a bookstore named **Norsud**.
+
+Main entities:
+- Clients
+- Livres (books)
+- Devis (quotes)
+- Factures (invoices)
+- Avoirs (credit notes)
+- Bons de Préparation (BP) – derived printable document from a facture showing quantities only (no prices).
+- Paramètres (TVA, timbre fiscal, retenue à la source)
+- États (reports)
+
+Main business rules & features:
+
+1) AUTHENTIFICATION ADMIN
+   - The app starts with a **login page in French**.
+   - Admin credentials are stored in a CSV file `data/admins.csv`.
+   - CSV format (header row + rows), for example:
+       username,password
+       admin,monmotdepasse
+   - You must implement a simple login system:
+     - Route `/login` (GET/POST).
+     - If login succeeds, store session `logged_in = True` and `username`.
+     - If login fails, show a French error message.
+   - Use Flask’s session with a simple secret key in `app.py`.
+   - No password hashing is necessary (this is a local offline app).
+
+2) PARAMÈTRES FISCAUX (ADMIN MODIFIABLES)
+   - The admin can configure:
+     - **TVA (%)** – default = 19%, but must be changeable.
+     - **Timbre fiscal (DT)** – fixed stamp tax, default = 1 DT.
+     - **Retenue (%)** – default = 0, but must be adjustable per client.
+   - These global parameters (TVA and timbre) must be stored in a CSV file:
+     - `data/parametres.csv` with columns like:
+       tva_pourcentage,timbre_montant
+       19,1
+   - The **retenue** is NOT global only; it depends on the client:
+     - Each client can have a different retenue percentage.
+     - In `data/clients.csv`, include a column `retenue_pourcentage`.
+   - Admin must have a UI page “Paramètres” to modify TVA and timbre:
+     - Route: `/parametres`
+     - Only accessible when logged in.
+
+3) ENTITÉS & STOCKAGE CSV
+   Use a `/data` directory and these CSV files (create them if they don’t exist):
+
+   - `data/clients.csv`
+     - Columns:
+       id_client,nom_client,raison_sociale,adresse,telephone,email,retenue_pourcentage,actif,created_at
+   - `data/livres.csv`
+     - Columns:
+       id_livre,isbn,titre,auteur,prix_unitaire_ht,actif,created_at
+   - `data/devis.csv`
+     - Columns:
+       id_devis,numero_devis,id_client,date_devis,statut,total_ht,total_tva,timbre,total_ttc,created_at
+   - `data/devis_lignes.csv`
+     - Columns:
+       id_ligne,id_devis,id_livre,quantite,prix_unitaire_ht,total_ligne_ht
+   - `data/factures.csv`
+     - Columns:
+       id_facture,numero_facture,id_client,date_facture,statut,total_ht,total_tva,timbre,total_retenue,total_ttc,total_apres_retenue,created_at
+   - `data/facture_lignes.csv`
+     - Columns:
+       id_ligne,id_facture,id_livre,quantite,prix_unitaire_ht,total_ligne_ht
+   - `data/avoirs.csv`
+     - Columns:
+       id_avoir,numero_avoir,id_facture_source,id_client,date_avoir,statut,total_ht,total_tva,timbre,total_retenue,total_ttc,total_apres_retenue,created_at
+   - `data/avoirs_lignes.csv`
+     - Columns:
+       id_ligne,id_avoir,id_livre,quantite,prix_unitaire_ht,total_ligne_ht
+   - `data/logs.csv`
+     - Columns:
+       id_log,type_action,entite,entite_id,description,username,created_at
+       (This logs every important action: creation/update of devis, facture, avoir, parameter change, etc.)
+
+   RULES:
+   - Implement a small Python “data access layer” module (e.g., `storage.py`) which:
+     - Ensures CSV files exist with headers if missing.
+     - Provides functions to read/write each entity.
+     - Generates new IDs by finding the max existing ID and adding 1.
+     - Appends rows when creating new entities.
+     - Updates rows by rewriting the whole CSV when needed.
+   - Use Python’s built-in `csv` module, not a heavy ORM, to keep things simple.
+
+4) OLD TRANSACTION DATA IMPORT FROM CSV
+   - There will be a file, for example: `data/transactions_anciennes.csv`.
+   - This file contains old transactions with at least: livres, prix, dates, clients, etc.
+   - DO NOT hardcode the column names because I will provide my own structure.
+   - Implement a function in a dedicated module (e.g. `import_data.py`):
+
+     - Function: `import_old_transactions()`
+       - Reads `data/transactions_anciennes.csv`.
+       - Has a clearly commented mapping function `map_old_row_to_internal(row)` where I can edit how:
+         - a row in the old file is mapped to:
+           - a client,
+           - a book,
+           - and maybe an initial facture or historic record.
+       - For now, implement a **basic example mapping** with placeholder assumptions and clear TODO comments indicating where I must adapt column names.
+
+   - Provide a route `/import_ancien` (GET/POST) available only to admin:
+     - Shows a warning “Attention: cette opération est à utiliser avec prudence.”.
+     - On POST, calls `import_old_transactions()` and shows a summary (how many clients/livres created).
+
+   - The app MUST NOT rely on any demo data. If there are no CSVs, tables are simply empty and only the import or manual creation will populate them.
+
+5) DEVIS (QUOTES)
+   Main operations:
+   - Create a new devis.
+   - Add multiple lignes (livres + quantités).
+   - Calculate totals:
+     - total_ht = somme des lignes (quantité * prix_unitaire_ht)
+     - total_tva = total_ht * (TVA / 100)
+     - timbre (1 DT by default from `parametres.csv`)
+     - total_ttc = total_ht + total_tva + timbre
+   - Save devis in `devis.csv` and lines in `devis_lignes.csv`.
+
+   UI / Routes:
+   - `/devis/nouveau`:
+     - Form to choose client, add multiple book lines (use simple JS to dynamically add line rows).
+     - Fields for each line: livre (select), quantité.
+   - `/devis`:
+     - List of devis (table filtered by date, client).
+     - Each row: numéro de devis, date, client, total TTC, statut.
+   - `/devis/<id_devis>`:
+     - Detail page.
+     - Buttons:
+       - “Convertir en facture” → creates a facture with same lines and deletes/marks devis as “converti”.
+
+6) FACTURES
+   Main operations:
+   - Create a facture either from:
+     - scratch, or
+     - conversion d’un devis.
+   - Each facture must:
+     - Have a unique `numero_facture` (e.g. format “F-YYYYMM-XXXX”).
+     - Be linked to a client and multiple ligne de facture.
+     - Show TVA, timbre, retenue, totals avant et après retenue.
+
+   Retenue rule:
+   - Each client has a `retenue_pourcentage`.
+   - Calculations:
+     - total_ht = sum(line totals)
+     - total_tva = total_ht * TVA%
+     - timbre = fixed amount from parameters
+     - total_ttc = total_ht + total_tva + timbre
+     - total_retenue = total_ht * (retenue_pourcentage / 100)
+     - total_apres_retenue = total_ttc - total_retenue
+
+   Statut de facture:
+   - `brouillon`, `validée`, `payée`, `annulée`
+   - Default when created: `brouillon`.
+   - Admin can:
+     - Valider facture.
+     - Marquer comme payée.
+     - Annuler facture (if not payée).
+   - **Avoir** is allowed only if facture is not payée (as per user request).
+
+   UI / Routes:
+   - `/factures`:
+     - List of factures with filters:
+       - par date (date début / date fin),
+       - par client.
+     - Show columns:
+       - Numéro, Date, Client, Total HT, Total TVA, Timbre, Total TTC, Total après retenue, Statut.
+   - `/factures/nouveau`:
+     - Create new facture from scratch:
+       - Select client,
+       - Add lignes (livres + quantités),
+       - Show dynamic computation of totals (JS optional, at least server-side).
+   - `/factures/<id_facture>`:
+     - Detail page.
+     - Show all information, totals, TVA, timbre, retenue.
+     - Buttons:
+       - Imprimer facture (PDF or HTML imprimable).
+       - Générer BP (bon de préparation).
+       - Créer un avoir (if not paid).
+       - Changer statut (valider, marquer comme payée, annuler).
+
+7) BON DE PRÉPARATION (BP)
+   - BP is a document linked to a facture that:
+     - Shows lines (livre + quantité) but **without prices**.
+   - Do not store BP in a separate CSV; generate it on the fly from facture lines.
+   - Provide route: `/factures/<id_facture>/bp`
+     - HTML page styled as a printable document, with:
+       - Logo Norsud (simple text placeholder “Norsud”),
+       - Client info,
+       - Table: livre, quantité.
+       - No price column.
+     - Add a “Imprimer” button calling `window.print()` in JS.
+
+8) AVOIRS (CREDIT NOTES)
+   - Avoir can only be created if facture is not payée.
+   - When creating an avoir:
+     - It references an existing facture (`id_facture_source`).
+     - It can be:
+       - either total (same lines with negative quantities), or
+       - partial (admin chooses lines and quantities).
+   - Avoir uses same tax rules as facture.
+   - Store in `avoirs.csv` and `avoirs_lignes.csv`.
+   - Statuts: `brouillon`, `validé`.
+   - Provide UI:
+     - From facture detail page: button “Créer un avoir”.
+     - `/avoirs` to list all avoirs.
+
+9) ÉTATS (REPORTING)
+   - Provide a page `/etats` with filters:
+     - Date début, date fin.
+     - Client (optional filter).
+   - Results:
+     - Show table of factures matching filters.
+     - For each facture, display:
+       - Numéro facture,
+       - Date,
+       - Client,
+       - Total HT,
+       - Total TVA,
+       - Timbre,
+       - Total retenue,
+       - Total TTC,
+       - Total après retenue.
+   - Also display:
+     - Totaux agrégés sur la période:
+       - Somme total HT
+       - Somme total TVA
+       - Somme timbre
+       - Somme retenue
+       - Somme total TTC
+       - Somme total après retenue
+
+10) JOURNAL DES ACTIONS
+    - Every time an important action is performed (creation of devis/facture/avoir, validation, parameter change, import data, etc.), log it in `logs.csv`.
+    - Implement function `log_action(type_action, entite, entite_id, description, username)`.
+    - Provide a simple admin page `/logs`:
+      - Shows last N actions with filters by date.
+      - Only for admin.
+
+────────────────────────────────
+2. TECHNICAL IMPLEMENTATION DETAILS
+────────────────────────────────
+
+A) PROJECT STRUCTURE (in Replit)
+
+Generate this structure:
+
+- `app.py`  → main Flask app entry point.
+- `storage.py` → CSV data access utilities (CRUD for each entity, ID generation, logging).
+- `import_data.py` → logic to import old transactions from `transactions_anciennes.csv`.
+- `config.py` → basic configuration (e.g. secret key, data directory path).
+- `/templates`
+  - `base.html` → main layout (navigation bar, container, messages).
+  - `login.html`
+  - `dashboard.html`
+  - `parametres.html`
+  - `clients_list.html`, `clients_form.html`
+  - `livres_list.html`, `livres_form.html`
+  - `devis_list.html`, `devis_form.html`, `devis_detail.html`
+  - `factures_list.html`, `factures_form.html`, `facture_detail.html`
+  - `bp.html`
+  - `avoirs_list.html`, `avoirs_form.html`, `avoir_detail.html`
+  - `etats.html`
+  - `logs.html`
+- `/static`
+  - `/css`
+    - `style.css` → minimal professional styling, all local.
+  - `/js`
+    - `scripts.js` → small utilities (e.g. dynamically adding lines).
+
+B) FLASK CONFIGURATION
+
+- Use `Flask`, `render_template`, `request`, `redirect`, `url_for`, `session`, `flash`.
+- In `config.py`, define:
+  - `SECRET_KEY` (simple fixed string).
+  - `DATA_DIR` = `"data"`.
+- In `app.py`:
+  - Initialize Flask app.
+  - Configure secret key.
+  - Ensure `DATA_DIR` and CSV files exist using helper functions in `storage.py`.
+
+C) CSV ACCESS LAYER (`storage.py`)
+
+Implement robust helper functions:
+
+- `ensure_data_files()`:
+  - Checks if each CSV exists, if not, create it with header only.
+- ID helpers, e.g.:
+  - `get_next_id(file_path, id_column_name)`
+- Generic read/write:
+  - `read_csv(file_path)` → returns list of dicts.
+  - `write_csv(file_path, rows, fieldnames)` → overwrites file.
+  - `append_csv(file_path, row, fieldnames)` → appends row.
+- Specific entity functions:
+  - `get_all_clients()`, `get_client_by_id(id)`, `create_client(data)`, `update_client(id, data)`.
+  - Same for livres, devis, factures, avoirs, etc.
+- `get_parametres()` and `update_parametres(tva_pourcentage, timbre_montant)`.
+- `log_action(type_action, entite, entite_id, description, username)`.
+
+D) IMPORT LOGIC (`import_data.py`)
+
+- Use Python’s `csv` module.
+- Define:
+  - `def import_old_transactions(storage_module):`
+    - Opens `data/transactions_anciennes.csv`.
+    - For each row:
+      - Call a helper `map_old_row_to_internal(row)`:
+        - This function:
+          - Extracts client info (e.g. row["client_name"]) and creates/gets client.
+          - Extracts book info (e.g. row["book_title"], row["unit_price"]) and creates/gets book.
+          - (Optional) Creates a simple historic facture or ignored depending on what we choose.
+        - Add clear comments like:
+          - `# TODO: Adapter cette fonction aux noms de colonnes de votre fichier CSV d'origine.`
+    - Return a summary dict: number of clients created, number of livres created, number of rows processed.
+
+E) FRONTEND / UI
+
+- All pages in **French** (labels, buttons, table headers, messages).
+- Navigation bar with links:
+  - Tableau de bord
+  - Clients
+  - Livres
+  - Devis
+  - Factures
+  - Avoirs
+  - États
+  - Paramètres
+  - Journaux (logs)
+  - Déconnexion
+- Minimal professional CSS:
+  - Neutral colors.
+  - Responsive layout (simple).
+  - Tables with striped rows.
+  - Forms with labels and inputs aligned.
+
+F) SECURITY & OFFLINE
+
+- No external JS or CSS:
+  - Do NOT include `<link>` or `<script>` using external URLs.
+  - Use only local `/static/css/style.css` and `/static/js/scripts.js`.
+- No call to external APIs.
+- All data is local in CSV inside `data/`.
+- Provide a small README section in comments at top of `app.py` explaining how to run:
+  - `python app.py`
+  - Open `http://127.0.0.1:5000`
+
+────────────────────────────────
+3. FINAL EXPECTED OUTPUT
+────────────────────────────────
+
+Please:
+
+1. Generate **all necessary files** in this Replit project according to the structure above.
+2. Make sure the app **runs without modification**:
+   - `requirements.txt` including: `Flask`.
+3. Use only:
+   - Python standard library (csv, os, datetime, etc.)
+   - Flask.
+4. Do not generate any fake demo data inside the code.
+   - If CSVs are empty, the app should show empty lists and allow adding real data.
+5. Make sure all UI text (menus, labels, buttons, error messages) is in **French**.
+6. Implement at least simple basic validation (e.g., required fields) and user-friendly error messages.
+
+The goal is: a **small, local ERP-like app for Norsud**, focused ONLY on:
+- Devis
+- Factures
+- Avoirs
+- Bons de préparation (à partir des factures)
+- Paramètres fiscaux (TVA, timbre, retenue par client)
+- États de facturation (avant/après retenue, par période et client)
+- Journal des actions
+with CSV-based persistence.
+
+Now, please generate all the code for this complete Flask app in this Replit project.
