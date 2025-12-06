@@ -75,7 +75,8 @@ function Router() {
       <Route path="/login" component={AuthPage} />
       <Route path="/factures/:id/bp" component={BonPreparationPage} />
       
-      <Route path="/:rest*">
+      {/* Catch-all route for authenticated pages */}
+      <Route>
         <Layout>
           <Switch>
             <Route path="/" component={Dashboard} />

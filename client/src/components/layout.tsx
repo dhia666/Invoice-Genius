@@ -64,15 +64,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {navItems.map((item) => {
           const isActive = location === item.href || location.startsWith(`${item.href}/`);
           return (
-            <Link key={item.href} href={item.href}>
-              <a className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
+            <Link 
+              key={item.href} 
+              href={item.href}
+              className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
                 isActive 
                   ? "bg-primary text-primary-foreground shadow-sm" 
                   : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              }`}>
-                <item.icon className="w-4 h-4" />
-                {item.label}
-              </a>
+              }`}
+            >
+              <item.icon className="w-4 h-4" />
+              {item.label}
             </Link>
           );
         })}
@@ -99,10 +101,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
-
-  if (location === "/login") {
-    return <>{children}</>;
-  }
 
   return (
     <div className="flex min-h-screen bg-background">
