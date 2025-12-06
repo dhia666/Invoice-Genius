@@ -15,12 +15,12 @@ import FacturesListPage from "@/pages/factures-list";
 import FactureFormPage from "@/pages/factures-form";
 import FactureDetailPage from "@/pages/factures-detail";
 import BonPreparationPage from "@/pages/bp-page";
-import ParametresPage from "@/pages/parametres";
-import LogsPage from "@/pages/logs";
-import EtatsPage from "@/pages/etats";
-import AvoirsListPage from "@/pages/avoirs-list";
-import AvoirFormPage from "@/pages/avoirs-form";
-import AvoirDetailPage from "@/pages/avoirs-detail";
+import ParametresPage from "./pages/parametres";
+import LogsPage from "./pages/logs";
+import EtatsPage from "./pages/etats";
+import AvoirsListPage from "./pages/avoirs-list";
+import AvoirFormPage from "./pages/avoirs-form";
+import AvoirDetailPage from "./pages/avoirs-detail";
 
 import { useEffect, useState } from "react";
 import { storage } from "@/lib/storage";
